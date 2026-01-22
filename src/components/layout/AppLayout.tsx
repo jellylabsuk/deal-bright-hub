@@ -1,23 +1,16 @@
 import React from 'react';
-import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import Login from '@/pages/Login';
 
 export default function AppLayout() {
   const { isAuthenticated } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
 
-  React.useEffect(() => {
-    if (!isAuthenticated) {
-      navigate('/login', { replace: true });
-    }
-  }, [isAuthenticated, navigate]);
-
-  // Show nothing while redirecting to login
+  // If not authenticated, render Login page inline instead of using router navigation
   if (!isAuthenticated) {
-    return null;
+    return <Login />;
   }
 
   return (
