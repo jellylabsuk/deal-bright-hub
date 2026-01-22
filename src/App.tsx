@@ -20,34 +20,40 @@ import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
 
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/" element={<AppLayout />}>
+        <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="inbox" element={<Inbox />} />
+        <Route path="rfq-board" element={<RFQBoard />} />
+        <Route path="rfq-list" element={<RFQList />} />
+        <Route path="rfq/:id" element={<RFQDetail />} />
+        <Route path="clients" element={<Clients />} />
+        <Route path="suppliers" element={<Suppliers />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="help" element={<Help />} />
+      </Route>
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <BrowserRouter>
-      <TooltipProvider>
+    <TooltipProvider>
+      <Toaster />
+      <Sonner />
+      <BrowserRouter>
         <AuthProvider>
           <DataProvider>
-            <Toaster />
-            <Sonner />
-            <Routes>
-              <Route path="/login" element={<Login />} />
-              <Route path="/" element={<AppLayout />}>
-                <Route index element={<Navigate to="/dashboard" replace />} />
-                <Route path="dashboard" element={<Dashboard />} />
-                <Route path="inbox" element={<Inbox />} />
-                <Route path="rfq-board" element={<RFQBoard />} />
-                <Route path="rfq-list" element={<RFQList />} />
-                <Route path="rfq/:id" element={<RFQDetail />} />
-                <Route path="clients" element={<Clients />} />
-                <Route path="suppliers" element={<Suppliers />} />
-                <Route path="settings" element={<Settings />} />
-                <Route path="help" element={<Help />} />
-              </Route>
-              <Route path="*" element={<NotFound />} />
-            </Routes>
+            <AppRoutes />
           </DataProvider>
         </AuthProvider>
-      </TooltipProvider>
-    </BrowserRouter>
+      </BrowserRouter>
+    </TooltipProvider>
   </QueryClientProvider>
 );
 
