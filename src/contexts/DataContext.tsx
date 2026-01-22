@@ -12,6 +12,7 @@ interface DataContextType {
   claimRFQ: (id: string) => void;
   releaseRFQ: (id: string) => void;
   changeRFQStatus: (id: string, status: RFQStatus, reason?: string) => void;
+  reorderRFQ: (rfqId: string, newStatus: RFQStatus, newIndex: number) => void;
   
   // RFQ Items
   addRFQItem: (rfqId: string, item: Omit<import('@/types').RFQItem, 'id' | 'rfqId'>) => void;
@@ -269,7 +270,38 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setActivities(prev => [...prev, activity]);
   }, [user]);
 
-  // Client methods
+  const reorderRFQ = useCallback((rfqId: string, newStatus: RFQStatus, newIndex: number) => {
+    setRFQs(prev => {
+      // Get all RFQs in the target status column, sorted by current order
+      const targetColumnRfqs = prev
+        .filter(r => r.status === newStatus && r.id !== rfqId)
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      
+      // Insert the moved RFQ at the new index
+      const movedRfq = prev.find(r => r.id === rfqId);
+      if (!movedRfq) return prev;
+      
+      targetColumnRfqs.splice(newIndex, 0, { ...movedRfq, status: newStatus });
+      
+      // Update sort orders for all RFQs in the target column
+      const updatedOrders = new Map<string, number>();
+      targetColumnRfqs.forEach((rfq, idx) => {
+        updatedOrders.set(rfq.id, idx);
+      });
+      
+      return prev.map(rfq => {
+        if (updatedOrders.has(rfq.id)) {
+          return { 
+            ...rfq, 
+            status: rfq.id === rfqId ? newStatus : rfq.status,
+            sortOrder: updatedOrders.get(rfq.id), 
+            updatedAt: new Date() 
+          };
+        }
+        return rfq;
+      });
+    });
+  }, []);
   const getClient = useCallback((id: string) => clients.find(c => c.id === id), [clients]);
   
   const createClient = useCallback((clientData: Partial<Client>): Client => {
@@ -471,6 +503,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     claimRFQ,
     releaseRFQ,
     changeRFQStatus,
+    reorderRFQ,
     addRFQItem,
     updateRFQItem,
     deleteRFQItem,

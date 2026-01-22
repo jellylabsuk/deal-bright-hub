@@ -174,6 +174,7 @@ export interface RFQ {
   title: string;
   referenceNumber: string;
   status: RFQStatus;
+  sortOrder?: number;
   priority: Priority;
   
   // Client info
