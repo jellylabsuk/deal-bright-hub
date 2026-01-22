@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { Navigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,9 +20,16 @@ import { cn } from '@/lib/utils';
 
 export default function Settings() {
   const { isManager } = useAuth();
+  const navigate = useNavigate();
+
+  React.useEffect(() => {
+    if (!isManager) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [isManager, navigate]);
 
   if (!isManager) {
-    return <Navigate to="/dashboard" replace />;
+    return null;
   }
 
   return (
