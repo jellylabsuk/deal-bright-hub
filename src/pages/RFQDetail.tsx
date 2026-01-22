@@ -15,6 +15,7 @@ import { RFQStatus } from '@/types';
 import SupplierQuotesPanel from '@/components/rfq/SupplierQuotesPanel';
 import TaskList from '@/components/rfq/TaskList';
 import NotesList from '@/components/rfq/NotesList';
+import RFQItemsPanel from '@/components/rfq/RFQItemsPanel';
 
 export default function RFQDetail() {
   const { id } = useParams<{ id: string }>();
@@ -31,7 +32,10 @@ export default function RFQDetail() {
     getQuotesForRFQ,
     addSupplierQuote,
     updateSupplierQuote,
-    deleteSupplierQuote
+    deleteSupplierQuote,
+    addRFQItem,
+    updateRFQItem,
+    deleteRFQItem
   } = useData();
 
   const rfq = getRFQ(id || '');
@@ -166,22 +170,14 @@ export default function RFQDetail() {
             <TabsContent value="items" className="mt-4">
               <Card>
                 <CardContent className="pt-6">
-                  {rfq.items.length === 0 ? (
-                    <p className="text-center text-muted-foreground py-8">No items added yet</p>
-                  ) : (
-                    <div className="space-y-3">
-                      {rfq.items.map((item) => (
-                        <div key={item.id} className="p-3 rounded-lg border">
-                          <div className="flex justify-between">
-                            <h4 className="font-medium">{item.name}</h4>
-                            <span className="text-sm">{item.quantity} {item.unit}</span>
-                          </div>
-                          {item.description && <p className="text-sm text-muted-foreground mt-1">{item.description}</p>}
-                          {item.targetPrice && <p className="text-sm mt-1">Target: £{item.targetPrice}/{item.unit}</p>}
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <RFQItemsPanel
+                    rfqId={rfq.id}
+                    items={rfq.items}
+                    onAddItem={(item) => addRFQItem(rfq.id, item)}
+                    onUpdateItem={(itemId, updates) => updateRFQItem(rfq.id, itemId, updates)}
+                    onDeleteItem={(itemId) => deleteRFQItem(rfq.id, itemId)}
+                    canEdit={canEdit}
+                  />
                 </CardContent>
               </Card>
             </TabsContent>
