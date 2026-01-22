@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
@@ -46,14 +46,19 @@ import {
   useSensors,
   DragStartEvent,
   DragEndEvent,
-  DragOverEvent,
   useDroppable,
 } from '@dnd-kit/core';
-import { useDraggable } from '@dnd-kit/core';
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+  arrayMove,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 
 export default function RFQBoard() {
   const { user, isManager } = useAuth();
-  const { rfqs, claimRFQ, releaseRFQ, changeRFQStatus, users } = useData();
+  const { rfqs, claimRFQ, releaseRFQ, changeRFQStatus, reorderRFQ, users } = useData();
   
   const [searchQuery, setSearchQuery] = useState('');
   const [ownerFilter, setOwnerFilter] = useState<string>('all');
@@ -70,29 +75,35 @@ export default function RFQBoard() {
   );
 
   // Filter RFQs
-  const filteredRfqs = rfqs.filter(rfq => {
-    const matchesSearch = 
-      rfq.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      rfq.referenceNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      rfq.clientName.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    const matchesOwner = 
-      ownerFilter === 'all' ||
-      (ownerFilter === 'unassigned' && !rfq.ownerId) ||
-      (ownerFilter === 'mine' && rfq.ownerId === user?.id) ||
-      rfq.ownerId === ownerFilter;
-    
-    const matchesPriority = 
-      priorityFilter === 'all' || rfq.priority === priorityFilter;
+  const filteredRfqs = useMemo(() => {
+    return rfqs.filter(rfq => {
+      const matchesSearch = 
+        rfq.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        rfq.referenceNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        rfq.clientName.toLowerCase().includes(searchQuery.toLowerCase());
+      
+      const matchesOwner = 
+        ownerFilter === 'all' ||
+        (ownerFilter === 'unassigned' && !rfq.ownerId) ||
+        (ownerFilter === 'mine' && rfq.ownerId === user?.id) ||
+        rfq.ownerId === ownerFilter;
+      
+      const matchesPriority = 
+        priorityFilter === 'all' || rfq.priority === priorityFilter;
 
-    return matchesSearch && matchesOwner && matchesPriority;
-  });
+      return matchesSearch && matchesOwner && matchesPriority;
+    });
+  }, [rfqs, searchQuery, ownerFilter, priorityFilter, user?.id]);
 
-  // Group by status
-  const rfqsByStatus = STATUS_CONFIG.reduce((acc, status) => {
-    acc[status.id] = filteredRfqs.filter(r => r.status === status.id);
-    return acc;
-  }, {} as Record<RFQStatus, RFQ[]>);
+  // Group by status and sort by sortOrder
+  const rfqsByStatus = useMemo(() => {
+    return STATUS_CONFIG.reduce((acc, status) => {
+      acc[status.id] = filteredRfqs
+        .filter(r => r.status === status.id)
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      return acc;
+    }, {} as Record<RFQStatus, RFQ[]>);
+  }, [filteredRfqs]);
 
   const handleClaim = (rfqId: string) => {
     claimRFQ(rfqId);
@@ -117,14 +128,39 @@ export default function RFQBoard() {
     if (!over) return;
 
     const rfqId = active.id as string;
-    const newStatus = over.id as RFQStatus;
+    const overId = over.id as string;
+    
+    // Find the RFQ being dragged
+    const draggedRfq = rfqs.find(r => r.id === rfqId);
+    if (!draggedRfq) return;
 
-    // Check if dropped on a valid status column
+    // Check if dropped on a status column (column IDs are the status values)
     const validStatuses = STATUS_CONFIG.map(s => s.id);
-    if (validStatuses.includes(newStatus)) {
-      const rfq = rfqs.find(r => r.id === rfqId);
-      if (rfq && rfq.status !== newStatus) {
-        changeRFQStatus(rfqId, newStatus);
+    
+    if (validStatuses.includes(overId as RFQStatus)) {
+      // Dropped on an empty column
+      const newStatus = overId as RFQStatus;
+      if (draggedRfq.status !== newStatus) {
+        reorderRFQ(rfqId, newStatus, 0);
+      }
+    } else {
+      // Dropped on another RFQ card - find which column it belongs to
+      const overRfq = rfqs.find(r => r.id === overId);
+      if (overRfq) {
+        const newStatus = overRfq.status;
+        const columnRfqs = rfqsByStatus[newStatus];
+        const overIndex = columnRfqs.findIndex(r => r.id === overId);
+        
+        if (draggedRfq.status === newStatus) {
+          // Same column reorder
+          const oldIndex = columnRfqs.findIndex(r => r.id === rfqId);
+          if (oldIndex !== overIndex) {
+            reorderRFQ(rfqId, newStatus, overIndex);
+          }
+        } else {
+          // Moving to different column
+          reorderRFQ(rfqId, newStatus, overIndex);
+        }
       }
     }
   };
@@ -194,7 +230,6 @@ export default function RFQBoard() {
                 onClaim={handleClaim}
                 onRelease={handleRelease}
                 onStatusChange={handleStatusChange}
-                isOver={false}
               />
             ))}
           </div>
@@ -233,7 +268,6 @@ interface DroppableColumnProps {
   onClaim: (rfqId: string) => void;
   onRelease: (rfqId: string) => void;
   onStatusChange: (rfqId: string, status: RFQStatus) => void;
-  isOver: boolean;
 }
 
 function DroppableColumn({ 
@@ -249,6 +283,8 @@ function DroppableColumn({
     id: status.id,
   });
 
+  const rfqIds = useMemo(() => rfqs.map(rfq => rfq.id), [rfqs]);
+
   return (
     <div className="flex flex-col w-72 shrink-0">
       {/* Column header */}
@@ -262,44 +298,46 @@ function DroppableColumn({
         </Badge>
       </div>
 
-      {/* Cards container */}
-      <div 
-        ref={setNodeRef}
-        className={cn(
-          'flex-1 space-y-2 min-h-[200px] p-2 rounded-lg transition-colors duration-200',
-          isOver && 'bg-primary/10 ring-2 ring-primary/30'
-        )}
-      >
-        {rfqs.map((rfq) => (
-          <DraggableRFQCard
-            key={rfq.id}
-            rfq={rfq}
-            currentUserId={currentUserId}
-            isManager={isManager}
-            onClaim={() => onClaim(rfq.id)}
-            onRelease={() => onRelease(rfq.id)}
-            onStatusChange={(status) => onStatusChange(rfq.id, status)}
-          />
-        ))}
-        
-        {rfqs.length === 0 && !isOver && (
-          <div className="flex items-center justify-center h-24 border-2 border-dashed rounded-lg text-muted-foreground text-sm">
-            No RFQs
-          </div>
-        )}
-        
-        {rfqs.length === 0 && isOver && (
-          <div className="flex items-center justify-center h-24 border-2 border-dashed border-primary rounded-lg text-primary text-sm bg-primary/5">
-            Drop here
-          </div>
-        )}
-      </div>
+      {/* Cards container with sortable context */}
+      <SortableContext items={rfqIds} strategy={verticalListSortingStrategy}>
+        <div 
+          ref={setNodeRef}
+          className={cn(
+            'flex-1 space-y-2 min-h-[200px] p-2 rounded-lg transition-colors duration-200',
+            isOver && 'bg-primary/10 ring-2 ring-primary/30'
+          )}
+        >
+          {rfqs.map((rfq) => (
+            <SortableRFQCard
+              key={rfq.id}
+              rfq={rfq}
+              currentUserId={currentUserId}
+              isManager={isManager}
+              onClaim={() => onClaim(rfq.id)}
+              onRelease={() => onRelease(rfq.id)}
+              onStatusChange={(status) => onStatusChange(rfq.id, status)}
+            />
+          ))}
+          
+          {rfqs.length === 0 && !isOver && (
+            <div className="flex items-center justify-center h-24 border-2 border-dashed rounded-lg text-muted-foreground text-sm">
+              No RFQs
+            </div>
+          )}
+          
+          {rfqs.length === 0 && isOver && (
+            <div className="flex items-center justify-center h-24 border-2 border-dashed border-primary rounded-lg text-primary text-sm bg-primary/5">
+              Drop here
+            </div>
+          )}
+        </div>
+      </SortableContext>
     </div>
   );
 }
 
-// Draggable RFQ Card component
-interface DraggableRFQCardProps {
+// Sortable RFQ Card component
+interface SortableRFQCardProps {
   rfq: RFQ;
   currentUserId?: string;
   isManager: boolean;
@@ -308,14 +346,20 @@ interface DraggableRFQCardProps {
   onStatusChange: (status: RFQStatus) => void;
 }
 
-function DraggableRFQCard({ rfq, currentUserId, isManager, onClaim, onRelease, onStatusChange }: DraggableRFQCardProps) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: rfq.id,
-  });
+function SortableRFQCard({ rfq, currentUserId, isManager, onClaim, onRelease, onStatusChange }: SortableRFQCardProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: rfq.id });
 
-  const style = transform ? {
-    transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-  } : undefined;
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
 
   return (
     <div
