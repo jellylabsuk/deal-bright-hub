@@ -1,5 +1,5 @@
 import React from 'react';
-import { useParams, Link, Navigate } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useData } from '@/contexts/DataContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,21 +7,28 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { STATUS_CONFIG, PRIORITY_CONFIG, getStatusLabel } from '@/data/statusConfig';
+import { STATUS_CONFIG, PRIORITY_CONFIG } from '@/data/statusConfig';
 import { ArrowLeft, Calendar, User, Building2, Mail, MapPin, Clock, FileText, UserPlus, UserMinus } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { RFQStatus, Priority } from '@/types';
+import { RFQStatus } from '@/types';
 
 export default function RFQDetail() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { user, isManager } = useAuth();
-  const { getRFQ, updateRFQ, claimRFQ, releaseRFQ, changeRFQStatus, getTasksForRFQ, getNotesForRFQ, getActivitiesForRFQ } = useData();
+  const { getRFQ, claimRFQ, releaseRFQ, changeRFQStatus, getTasksForRFQ, getNotesForRFQ, getActivitiesForRFQ } = useData();
 
   const rfq = getRFQ(id || '');
 
+  React.useEffect(() => {
+    if (!rfq) {
+      navigate('/rfq-board', { replace: true });
+    }
+  }, [rfq, navigate]);
+
   if (!rfq) {
-    return <Navigate to="/rfq-board" replace />;
+    return null;
   }
 
   const isOwner = rfq.ownerId === user?.id;
@@ -146,7 +153,7 @@ export default function RFQDetail() {
                     <p className="text-center text-muted-foreground py-8">No items added yet</p>
                   ) : (
                     <div className="space-y-3">
-                      {rfq.items.map((item, i) => (
+                      {rfq.items.map((item) => (
                         <div key={item.id} className="p-3 rounded-lg border">
                           <div className="flex justify-between">
                             <h4 className="font-medium">{item.name}</h4>
