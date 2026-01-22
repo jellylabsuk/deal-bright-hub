@@ -13,6 +13,11 @@ interface DataContextType {
   releaseRFQ: (id: string) => void;
   changeRFQStatus: (id: string, status: RFQStatus, reason?: string) => void;
   
+  // RFQ Items
+  addRFQItem: (rfqId: string, item: Omit<import('@/types').RFQItem, 'id' | 'rfqId'>) => void;
+  updateRFQItem: (rfqId: string, itemId: string, updates: Partial<import('@/types').RFQItem>) => void;
+  deleteRFQItem: (rfqId: string, itemId: string) => void;
+  
   // Clients
   clients: Client[];
   getClient: (id: string) => Client | undefined;
@@ -110,6 +115,85 @@ export function DataProvider({ children }: { children: ReactNode }) {
       rfq.id === id ? { ...rfq, ...updates, updatedAt: new Date() } : rfq
     ));
   }, []);
+
+  // RFQ Item methods
+  const addRFQItem = useCallback((rfqId: string, item: Omit<import('@/types').RFQItem, 'id' | 'rfqId'>) => {
+    const newItem: import('@/types').RFQItem = {
+      id: `item-${Date.now()}`,
+      rfqId,
+      ...item,
+    };
+    
+    setRFQs(prev => prev.map(rfq => 
+      rfq.id === rfqId 
+        ? { ...rfq, items: [...rfq.items, newItem], updatedAt: new Date() }
+        : rfq
+    ));
+    
+    if (user) {
+      const activity: Activity = {
+        id: `act-${Date.now()}`,
+        rfqId,
+        type: 'item_added',
+        description: `Item added: ${item.name}`,
+        userId: user.id,
+        userName: user.name,
+        createdAt: new Date(),
+      };
+      setActivities(prev => [...prev, activity]);
+    }
+  }, [user]);
+
+  const updateRFQItem = useCallback((rfqId: string, itemId: string, updates: Partial<import('@/types').RFQItem>) => {
+    setRFQs(prev => prev.map(rfq => 
+      rfq.id === rfqId 
+        ? { 
+            ...rfq, 
+            items: rfq.items.map(item => 
+              item.id === itemId ? { ...item, ...updates } : item
+            ),
+            updatedAt: new Date() 
+          }
+        : rfq
+    ));
+    
+    if (user) {
+      const activity: Activity = {
+        id: `act-${Date.now()}`,
+        rfqId,
+        type: 'item_updated',
+        description: `Item updated: ${updates.name || 'item'}`,
+        userId: user.id,
+        userName: user.name,
+        createdAt: new Date(),
+      };
+      setActivities(prev => [...prev, activity]);
+    }
+  }, [user]);
+
+  const deleteRFQItem = useCallback((rfqId: string, itemId: string) => {
+    const rfq = rfqs.find(r => r.id === rfqId);
+    const item = rfq?.items.find(i => i.id === itemId);
+    
+    setRFQs(prev => prev.map(r => 
+      r.id === rfqId 
+        ? { ...r, items: r.items.filter(i => i.id !== itemId), updatedAt: new Date() }
+        : r
+    ));
+    
+    if (user && item) {
+      const activity: Activity = {
+        id: `act-${Date.now()}`,
+        rfqId,
+        type: 'item_updated',
+        description: `Item removed: ${item.name}`,
+        userId: user.id,
+        userName: user.name,
+        createdAt: new Date(),
+      };
+      setActivities(prev => [...prev, activity]);
+    }
+  }, [rfqs, user]);
 
   const claimRFQ = useCallback((id: string) => {
     if (!user) return;
@@ -387,6 +471,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     claimRFQ,
     releaseRFQ,
     changeRFQStatus,
+    addRFQItem,
+    updateRFQItem,
+    deleteRFQItem,
     clients,
     getClient,
     createClient,
