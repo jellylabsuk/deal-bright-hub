@@ -12,12 +12,27 @@ import { ArrowLeft, Calendar, User, Building2, Mail, MapPin, Clock, FileText, Us
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { RFQStatus } from '@/types';
+import SupplierQuotesPanel from '@/components/rfq/SupplierQuotesPanel';
+import TaskList from '@/components/rfq/TaskList';
+import NotesList from '@/components/rfq/NotesList';
 
 export default function RFQDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, isManager } = useAuth();
-  const { getRFQ, claimRFQ, releaseRFQ, changeRFQStatus, getTasksForRFQ, getNotesForRFQ, getActivitiesForRFQ } = useData();
+  const { 
+    getRFQ, 
+    claimRFQ, 
+    releaseRFQ, 
+    changeRFQStatus, 
+    getTasksForRFQ, 
+    getNotesForRFQ, 
+    getActivitiesForRFQ,
+    getQuotesForRFQ,
+    addSupplierQuote,
+    updateSupplierQuote,
+    deleteSupplierQuote
+  } = useData();
 
   const rfq = getRFQ(id || '');
 
@@ -40,6 +55,7 @@ export default function RFQDetail() {
   const tasks = getTasksForRFQ(rfq.id);
   const notes = getNotesForRFQ(rfq.id);
   const activities = getActivitiesForRFQ(rfq.id);
+  const supplierQuotes = getQuotesForRFQ(rfq.id);
 
   return (
     <div className="space-y-6">
@@ -141,6 +157,7 @@ export default function RFQDetail() {
           <Tabs defaultValue="items">
             <TabsList className="w-full justify-start">
               <TabsTrigger value="items">Items ({rfq.items.length})</TabsTrigger>
+              <TabsTrigger value="quotes">Quotes ({supplierQuotes.length})</TabsTrigger>
               <TabsTrigger value="tasks">Tasks ({tasks.length})</TabsTrigger>
               <TabsTrigger value="notes">Notes ({notes.length})</TabsTrigger>
               <TabsTrigger value="activity">Activity</TabsTrigger>
@@ -169,22 +186,30 @@ export default function RFQDetail() {
               </Card>
             </TabsContent>
 
+            <TabsContent value="quotes" className="mt-4">
+              <Card>
+                <CardContent className="pt-6">
+                  <SupplierQuotesPanel
+                    rfqId={rfq.id}
+                    rfqItems={rfq.items}
+                    quotes={supplierQuotes}
+                    onAddQuote={addSupplierQuote}
+                    onUpdateQuote={updateSupplierQuote}
+                    onDeleteQuote={deleteSupplierQuote}
+                    canEdit={canEdit}
+                  />
+                </CardContent>
+              </Card>
+            </TabsContent>
+
             <TabsContent value="tasks" className="mt-4">
               <Card>
                 <CardContent className="pt-6">
-                  {tasks.length === 0 ? (
-                    <p className="text-center text-muted-foreground py-8">No tasks yet</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {tasks.map(task => (
-                        <div key={task.id} className="flex items-center gap-3 p-3 rounded-lg border">
-                          <input type="checkbox" checked={task.completed} readOnly className="h-4 w-4" />
-                          <span className={cn('flex-1', task.completed && 'line-through text-muted-foreground')}>{task.title}</span>
-                          {task.dueDate && <span className="text-xs text-muted-foreground">{format(new Date(task.dueDate), 'MMM d')}</span>}
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <TaskList
+                    rfqId={rfq.id}
+                    tasks={tasks}
+                    canEdit={canEdit}
+                  />
                 </CardContent>
               </Card>
             </TabsContent>
@@ -192,18 +217,11 @@ export default function RFQDetail() {
             <TabsContent value="notes" className="mt-4">
               <Card>
                 <CardContent className="pt-6">
-                  {notes.length === 0 ? (
-                    <p className="text-center text-muted-foreground py-8">No notes yet</p>
-                  ) : (
-                    <div className="space-y-3">
-                      {notes.map(note => (
-                        <div key={note.id} className="p-3 rounded-lg bg-muted/50">
-                          <p className="text-sm">{note.content}</p>
-                          <p className="text-xs text-muted-foreground mt-2">{note.authorName} • {format(new Date(note.createdAt), 'MMM d, HH:mm')}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <NotesList
+                    rfqId={rfq.id}
+                    notes={notes}
+                    canEdit={canEdit}
+                  />
                 </CardContent>
               </Card>
             </TabsContent>
@@ -211,17 +229,21 @@ export default function RFQDetail() {
             <TabsContent value="activity" className="mt-4">
               <Card>
                 <CardContent className="pt-6">
-                  <div className="space-y-3">
-                    {activities.map(act => (
-                      <div key={act.id} className="flex gap-3 text-sm">
-                        <Clock className="h-4 w-4 text-muted-foreground mt-0.5" />
-                        <div>
-                          <p>{act.description}</p>
-                          <p className="text-xs text-muted-foreground">{act.userName} • {format(new Date(act.createdAt), 'MMM d, HH:mm')}</p>
+                  {activities.length === 0 ? (
+                    <p className="text-center text-muted-foreground py-8">No activity yet</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {activities.map(act => (
+                        <div key={act.id} className="flex gap-3 text-sm">
+                          <Clock className="h-4 w-4 text-muted-foreground mt-0.5" />
+                          <div>
+                            <p>{act.description}</p>
+                            <p className="text-xs text-muted-foreground">{act.userName} • {format(new Date(act.createdAt), 'MMM d, HH:mm')}</p>
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </TabsContent>

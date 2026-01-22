@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { RFQ, Client, Supplier, Task, Note, Activity, EmailIntake, RFQStatus, Priority } from '@/types';
+import { RFQ, Client, Supplier, Task, Note, Activity, EmailIntake, RFQStatus, Priority, SupplierQuote } from '@/types';
 import { SEED_RFQS, SEED_CLIENTS, SEED_SUPPLIERS, SEED_TASKS, SEED_NOTES, SEED_ACTIVITIES, SEED_EMAIL_INTAKE, SEED_USERS } from '@/data/seedData';
 import { useAuth } from './AuthContext';
 
@@ -38,6 +38,13 @@ interface DataContextType {
   // Activities
   activities: Activity[];
   getActivitiesForRFQ: (rfqId: string) => Activity[];
+  
+  // Supplier Quotes
+  supplierQuotes: SupplierQuote[];
+  getQuotesForRFQ: (rfqId: string) => SupplierQuote[];
+  addSupplierQuote: (quote: SupplierQuote) => void;
+  updateSupplierQuote: (quote: SupplierQuote) => void;
+  deleteSupplierQuote: (quoteId: string) => void;
   
   // Email Intake
   emailIntake: EmailIntake[];
@@ -311,6 +318,39 @@ export function DataProvider({ children }: { children: ReactNode }) {
       new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     ), [activities]);
 
+  // Supplier Quote methods
+  const [supplierQuotes, setSupplierQuotes] = useState<SupplierQuote[]>([]);
+  
+  const getQuotesForRFQ = useCallback((rfqId: string) => 
+    supplierQuotes.filter(q => q.rfqId === rfqId), [supplierQuotes]);
+
+  const addSupplierQuote = useCallback((quote: SupplierQuote) => {
+    setSupplierQuotes(prev => [...prev, quote]);
+    
+    if (user) {
+      const activity: Activity = {
+        id: `act-${Date.now()}`,
+        rfqId: quote.rfqId,
+        type: 'supplier_quote_added',
+        description: `Supplier quote added from ${quote.supplierName}`,
+        userId: user.id,
+        userName: user.name,
+        createdAt: new Date(),
+      };
+      setActivities(prev => [...prev, activity]);
+    }
+  }, [user]);
+
+  const updateSupplierQuote = useCallback((quote: SupplierQuote) => {
+    setSupplierQuotes(prev => prev.map(q => 
+      q.id === quote.id ? quote : q
+    ));
+  }, []);
+
+  const deleteSupplierQuote = useCallback((quoteId: string) => {
+    setSupplierQuotes(prev => prev.filter(q => q.id !== quoteId));
+  }, []);
+
   // Email intake methods
   const convertEmailToRFQ = useCallback((emailId: string, rfqData: Partial<RFQ>): RFQ => {
     const email = emailIntake.find(e => e.id === emailId);
@@ -363,6 +403,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     createNote,
     activities,
     getActivitiesForRFQ,
+    supplierQuotes,
+    getQuotesForRFQ,
+    addSupplierQuote,
+    updateSupplierQuote,
+    deleteSupplierQuote,
     emailIntake,
     convertEmailToRFQ,
     discardEmail,
